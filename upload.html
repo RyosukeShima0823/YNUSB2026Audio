@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>音源追加 - YNUSB録音</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+            background: #1a1a1a;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #ffffff;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 1.8rem;
+        }
+
+        .nav-link {
+            display: block;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .nav-link a {
+            color: #4a9eff;
+            text-decoration: none;
+            font-size: 0.95rem;
+        }
+
+        .nav-link a:hover {
+            text-decoration: underline;
+        }
+
+        .auth-form {
+            background: #2d2d2d;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .auth-form label {
+            color: #ccc;
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        .auth-form input[type="password"],
+        .auth-form input[type="text"],
+        .auth-form textarea {
+            background: #1a1a1a;
+            border: 1px solid #444;
+            border-radius: 6px;
+            padding: 10px 15px;
+            color: #fff;
+            font-size: 1rem;
+            width: 200px;
+            margin-right: 10px;
+        }
+
+        .auth-form textarea {
+            width: calc(100% - 30px);
+            height: 120px;
+            resize: vertical;
+            margin-top: 8px;
+        }
+
+        .auth-form button {
+            background: #4a9eff;
+            border: none;
+            border-radius: 6px;
+            padding: 10px 20px;
+            color: #fff;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+
+        .auth-form button:hover {
+            background: #3a8eef;
+        }
+
+        .auth-status {
+            color: #4a9eff;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .drop-zone {
+            border: 2px dashed #555;
+            border-radius: 12px;
+            padding: 60px 40px;
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .drop-zone:hover {
+            border-color: #888;
+            color: #aaa;
+        }
+
+        .drop-zone.dragover {
+            border-color: #4a9eff;
+            background: rgba(74, 158, 255, 0.1);
+            color: #4a9eff;
+        }
+
+        .drop-zone.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .drop-zone input {
+            display: none;
+        }
+
+        .uploading {
+            color: #4a9eff;
+        }
+
+        .recording-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .recording-item {
+            background: #2d2d2d;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .recording-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 5px;
+        }
+
+        .recording-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #f0f0f0;
+        }
+
+        .recording-date {
+            font-size: 0.85rem;
+            color: #888;
+            margin-bottom: 12px;
+        }
+
+        .recording-note {
+            margin-top: 8px;
+            color: #ddd;
+            font-size: 0.95rem;
+            white-space: pre-wrap;
+            line-height: 1.5;
+        }
+
+        .delete-btn {
+            background: transparent;
+            border: none;
+            color: #666;
+            cursor: pointer;
+            font-size: 1.2rem;
+            padding: 5px;
+            transition: color 0.2s;
+        }
+
+        .delete-btn:hover {
+            color: #ff6b6b;
+        }
+
+        audio {
+            width: 100%;
+            height: 40px;
+        }
+
+        audio::-webkit-media-controls-panel {
+            background: #f5f5f5;
+        }
+
+        .empty-message {
+            background: #2d2d2d;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            color: #aaa;
+        }
+
+        .section-title {
+            color: #ffffff;
+            font-size: 1rem;
+            margin-bottom: 15px;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>音源追加</h1>
+        
+        <div class="nav-link">
+            <a href="index.html">再生ページに戻る</a>
+        </div>
+
+        <div class="auth-form" id="authForm">
+            <label for="password">パスワードを入力してください</label>
+            <input type="password" id="password" placeholder="パスワード">
+            <button onclick="authenticate()">ログイン</button>
+        </div>
+
+        <div class="auth-status hidden" id="authStatus">認証済み</div>
+
+        <div class="auth-form">
+            <label for="concertName">演奏会名</label>
+            <input type="text" id="concertName" placeholder="例: 2026年夏の演奏会">
+            <label for="noteText">録音のメモ（任意）</label>
+            <textarea id="noteText" placeholder="録音時の注意点や補足を入力してください"></textarea>
+        </div>
+
+        <div class="drop-zone disabled" id="dropZone">
+            <p>ここに音声ファイルをドラッグ&ドロップ</p>
+            <p style="font-size: 0.85rem; margin-top: 10px;">または クリックしてファイルを選択</p>
+            <input type="file" id="fileInput" accept=".mp3,.wav,.m4a,.ogg,.webm">
+        </div>
+
+        <h2 class="section-title">登録済みの録音</h2>
+        
+        <div class="recording-list" id="recordingList">
+        </div>
+    </div>
+
+    <script>
+        let recordings = [];
+        let authPassword = '';
+
+        async function authenticate() {
+            const password = document.getElementById('password').value;
+            if (!password) {
+                alert('パスワードを入力してください');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('password', password);
+
+            try {
+                const res = await fetch('api.php?action=auth', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!res.ok) {
+                    const data = await res.json();
+                    throw new Error(data.error || '認証失敗');
+                }
+
+                authPassword = password;
+                document.getElementById('authForm').classList.add('hidden');
+                document.getElementById('authStatus').classList.remove('hidden');
+                document.getElementById('dropZone').classList.remove('disabled');
+            } catch (e) {
+                alert(e.message);
+            }
+        }
+
+        document.getElementById('password').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                authenticate();
+            }
+        });
+
+        async function loadRecordings() {
+            try {
+                const res = await fetch('api.php?action=list');
+                recordings = await res.json();
+                renderRecordings();
+            } catch (e) {
+                console.error('録音一覧の取得に失敗:', e);
+            }
+        }
+
+        function renderRecordings() {
+            const list = document.getElementById('recordingList');
+            
+            if (recordings.length === 0) {
+                list.innerHTML = '<div class="empty-message">録音ファイルがありません</div>';
+                return;
+            }
+
+            list.innerHTML = recordings.map(rec => `
+                <div class="recording-item" data-id="${rec.id}">
+                    <div class="recording-header">
+                        <div class="recording-title">${escapeHtml(rec.title)}</div>
+                        <button class="delete-btn" onclick="deleteRecording('${rec.id}')" title="削除">×</button>
+                    </div>
+                    <div class="recording-date">${escapeHtml(rec.date)}${rec.concert ? ' | ' + escapeHtml(rec.concert) : ''}</div>
+                    ${rec.note ? `<div class="recording-note">${escapeHtml(rec.note)}</div>` : ''}
+                    <audio controls preload="metadata">
+                        <source src="${rec.file}" type="audio/${getAudioType(rec.file)}">
+                        お使いのブラウザは音声再生に対応していません。
+                    </audio>
+                </div>
+            `).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function getAudioType(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const types = {
+                'mp3': 'mpeg',
+                'wav': 'wav',
+                'm4a': 'mp4',
+                'ogg': 'ogg',
+                'webm': 'webm'
+            };
+            return types[ext] || 'mpeg';
+        }
+
+        async function uploadFile(file) {
+            if (!authPassword) {
+                alert('先にパスワードを入力してください');
+                return;
+            }
+
+            const allowedExt = ['mp3', 'wav', 'm4a', 'ogg', 'webm'];
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!allowedExt.includes(ext)) {
+                alert('許可されていないファイル形式です（mp3, wav, m4a, ogg, webmのみ）');
+                return;
+            }
+
+            const title = prompt('タイトルを入力してください:', file.name.replace(/\.[^/.]+$/, ''));
+            if (title === null) return;
+
+            const dropZone = document.getElementById('dropZone');
+            dropZone.innerHTML = '<p class="uploading">アップロード中...</p>';
+
+            const formData = new FormData();
+            formData.append('audio', file);
+            formData.append('title', title || file.name);
+            formData.append('concert', document.getElementById('concertName').value.trim());
+            formData.append('note', document.getElementById('noteText').value.trim());
+            formData.append('password', authPassword);
+
+            try {
+                const res = await fetch('api.php?action=upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await res.json();
+                
+                if (!res.ok) {
+                    throw new Error(data.error || 'アップロード失敗');
+                }
+
+                await loadRecordings();
+            } catch (e) {
+                alert('アップロードに失敗しました: ' + e.message);
+            } finally {
+                dropZone.innerHTML = `
+                    <p>ここに音声ファイルをドラッグ&ドロップ</p>
+                    <p style="font-size: 0.85rem; margin-top: 10px;">または クリックしてファイルを選択</p>
+                    <input type="file" id="fileInput" accept=".mp3,.wav,.m4a,.ogg,.webm">
+                `;
+                setupFileInput();
+            }
+        }
+
+        async function deleteRecording(id) {
+            if (!authPassword) {
+                alert('先にパスワードを入力してください');
+                return;
+            }
+
+            if (!confirm('この録音を削除しますか？')) return;
+
+            const formData = new FormData();
+            formData.append('password', authPassword);
+
+            try {
+                const res = await fetch(`api.php?action=delete&id=${id}`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await res.json();
+
+                if (!res.ok) {
+                    throw new Error(data.error || '削除失敗');
+                }
+
+                await loadRecordings();
+            } catch (e) {
+                alert('削除に失敗しました: ' + e.message);
+            }
+        }
+
+        function setupFileInput() {
+            const fileInput = document.getElementById('fileInput');
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    uploadFile(e.target.files[0]);
+                }
+            });
+        }
+
+        function getQueryParam(name) {
+            return new URLSearchParams(window.location.search).get(name) || '';
+        }
+
+        function initializeConcertField() {
+            const concertName = getQueryParam('concert');
+            if (concertName) {
+                document.getElementById('concertName').value = concertName;
+            }
+        }
+
+        const dropZone = document.getElementById('dropZone');
+
+        dropZone.addEventListener('click', () => {
+            if (!authPassword) {
+                alert('先にパスワードを入力してください');
+                return;
+            }
+            document.getElementById('fileInput').click();
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (authPassword) {
+                dropZone.classList.add('dragover');
+            }
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            
+            if (!authPassword) {
+                alert('先にパスワードを入力してください');
+                return;
+            }
+
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                uploadFile(files[0]);
+            }
+        });
+
+        setupFileInput();
+        initializeConcertField();
+        loadRecordings();
+    </script>
+</body>
+</html>

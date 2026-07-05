@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>YNUSB録音</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+            background: #1a1a1a;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        h1,
+        #pageTitle {
+            color: #ffffff;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 1.8rem;
+        }
+
+        .nav-link {
+            display: block;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .nav-link a {
+            color: #4a9eff;
+            text-decoration: none;
+            font-size: 0.95rem;
+        }
+
+        .nav-link a:hover {
+            text-decoration: underline;
+        }
+
+        .concert-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 25px;
+        }
+
+        .concert-link {
+            display: inline-block;
+            padding: 10px 14px;
+            border: 1px solid #4a9eff;
+            border-radius: 999px;
+            color: #4a9eff;
+            text-decoration: none;
+            font-size: 0.95rem;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .concert-link:hover,
+        .concert-link.active {
+            background: #4a9eff;
+            color: #1a1a1a;
+        }
+
+        .recording-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .recording-item {
+            background: #2d2d2d;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .recording-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #f0f0f0;
+            margin-bottom: 5px;
+        }
+
+        .recording-date {
+            font-size: 0.85rem;
+            color: #888;
+            margin-bottom: 12px;
+        }
+
+        audio {
+            width: 100%;
+            height: 40px;
+        }
+
+        audio::-webkit-media-controls-panel {
+            background: #f5f5f5;
+        }
+
+        .empty-message {
+            background: #2d2d2d;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            color: #aaa;
+        }
+
+        .section-title {
+            color: #ffffff;
+            font-size: 1rem;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 id="pageTitle">YNUSB録音</h1>
+        
+        <div class="nav-link">
+            <a id="uploadLink" href="upload.html">音源を追加する</a>
+        </div>
+
+        <div class="section-title" id="concertHeader">すべての音源</div>
+        <div class="concert-list" id="concertList"></div>
+        
+        <div class="recording-list" id="recordingList">
+        </div>
+    </div>
+
+    <script>
+        let recordings = [];
+        let currentConcert = '';
+
+        function getQueryParam(name) {
+            return new URLSearchParams(window.location.search).get(name) || '';
+        }
+
+        function updatePageTitle() {
+            const header = document.getElementById('concertHeader');
+            const title = document.getElementById('pageTitle');
+            const uploadLink = document.getElementById('uploadLink');
+            if (currentConcert) {
+                header.textContent = `${currentConcert} の音源`;
+                title.textContent = `${currentConcert} - YNUSB録音`;
+                uploadLink.href = `upload.html?concert=${encodeURIComponent(currentConcert)}`;
+            } else {
+                header.textContent = 'すべての音源';
+                title.textContent = 'YNUSB録音';
+                uploadLink.href = 'upload.html';
+            }
+        }
+
+        async function loadConcerts() {
+            try {
+                const res = await fetch('api.php?action=concerts');
+                const concerts = await res.json();
+                renderConcerts(concerts);
+            } catch (e) {
+                console.error('演奏会リストの取得に失敗:', e);
+            }
+        }
+
+        function renderConcerts(concerts) {
+            const list = document.getElementById('concertList');
+            if (concerts.length === 0) {
+                list.innerHTML = '<div class="empty-message">演奏会がまだ登録されていません</div>';
+                return;
+            }
+
+            const allLink = `<a class="concert-link ${currentConcert === '' ? 'active' : ''}" href="index.html">すべて (${concerts.reduce((sum, c) => sum + c.count, 0)})</a>`;
+            const concertLinks = concerts.map(c => `
+                <a class="concert-link ${c.concert === currentConcert ? 'active' : ''}" href="index.html?concert=${encodeURIComponent(c.concert)}">${escapeHtml(c.concert)} (${c.count})</a>
+            `).join('');
+
+            list.innerHTML = allLink + concertLinks;
+        }
+
+        async function loadRecordings() {
+            try {
+                let url = 'api.php?action=list';
+                if (currentConcert) {
+                    url += `&concert=${encodeURIComponent(currentConcert)}`;
+                }
+                const res = await fetch(url);
+                recordings = await res.json();
+                renderRecordings();
+            } catch (e) {
+                console.error('録音一覧の取得に失敗:', e);
+            }
+        }
+
+        function renderRecordings() {
+            const list = document.getElementById('recordingList');
+            
+            if (recordings.length === 0) {
+                list.innerHTML = '<div class="empty-message">録音ファイルがありません</div>';
+                return;
+            }
+
+            list.innerHTML = recordings.map(rec => `
+                <div class="recording-item">
+                    <div class="recording-title">${escapeHtml(rec.title)}</div>
+                    <div class="recording-date">${escapeHtml(rec.date)}${rec.concert ? ' | ' + escapeHtml(rec.concert) : ''}</div>
+                    ${rec.note ? `<div class="recording-note">${escapeHtml(rec.note)}</div>` : ''}
+                    <audio controls preload="metadata">
+                        <source src="${rec.file}" type="audio/${getAudioType(rec.file)}">
+                        お使いのブラウザは音声再生に対応していません。
+                    </audio>
+                </div>
+            `).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function getAudioType(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const types = {
+                'mp3': 'mpeg',
+                'wav': 'wav',
+                'm4a': 'mp4',
+                'ogg': 'ogg',
+                'webm': 'webm'
+            };
+            return types[ext] || 'mpeg';
+        }
+
+        currentConcert = getQueryParam('concert');
+        updatePageTitle();
+        loadConcerts();
+        loadRecordings();
+    </script>
+</body>
+</html>
